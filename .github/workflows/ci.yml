@@ -94,14 +94,14 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - run: docker build -t honeynest/${{ matrix.name }}:ci ${{ matrix.context }}
       - name: Trivy image scan (fail on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: honeynest/${{ matrix.name }}:ci
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
       - name: Trivy report (HIGH, informational)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: honeynest/${{ matrix.name }}:ci
           severity: HIGH
