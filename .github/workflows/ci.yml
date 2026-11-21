@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    services:
+      db:
+        image: timescale/timescaledb:2.17.2-pg16
+        env: { POSTGRES_USER: honeynest, POSTGRES_PASSWORD: honeynest, POSTGRES_DB: honeynest_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U honeynest" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      HN_TEST_DATABASE_URL: postgresql+asyncpg://honeynest:honeynest@localhost:5432/honeynest_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - run: uv sync --frozen --python 3.12
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy app
+      - name: Migrations apply cleanly
+        run: HN_DATABASE_URL=$HN_TEST_DATABASE_URL uv run alembic upgrade head && HN_DATABASE_URL=$HN_TEST_DATABASE_URL uv run alembic downgrade base
+      - name: Tests (SQLite + Postgres/Timescale)
+        run: uv run pytest -q --cov=app --cov-report=term-missing:skip-covered
+      - name: Bandit
+        run: uv run bandit -c pyproject.toml -r app -q
+      - name: pip-audit
+        run: uv export --frozen --no-dev --no-hashes -o /tmp/req.txt && uv run pip-audit -r /tmp/req.txt --strict
+
+  sensors:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: sensors } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - run: uv sync --frozen --python 3.12
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run mypy honeynest_sensor
+      - run: uv run pytest -q
+      - run: uv run bandit -c pyproject.toml -r honeynest_sensor -q
+      - run: uv export --frozen --no-dev --no-hashes --no-emit-project -o /tmp/req.txt && uv run pip-audit -r /tmp/req.txt --strict
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  images:
+    runs-on: ubuntu-latest
+    needs: [backend, sensors, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: docker build -t honeynest/api:ci backend
+      - run: docker build -t honeynest/sensor:ci sensors
+      - run: docker build -t honeynest/web:ci frontend
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [images]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - name: Start stack
+        run: cp .env.example .env && docker compose up -d --build --wait db redis migrate api worker web
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npx playwright test
+        working-directory: frontend
+        env: { E2E_BASE_URL: "http://localhost:3000" }
+      - if: failure()
+        run: docker compose logs --no-color api worker web | tail -n 300

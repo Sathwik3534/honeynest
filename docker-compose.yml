@@ -1,0 +1,139 @@
+# HoneyNest local development stack.
+#   docker compose up --build              -> db, redis, api, worker, web
+#   docker compose --profile sensors up    -> also runs local demo sensors
+name: honeynest
+
+x-backend-env: &backend-env
+  HN_ENV: ${HN_ENV:-dev}
+  HN_DATABASE_URL: postgresql+asyncpg://honeynest:${POSTGRES_PASSWORD:-honeynest}@db:5432/honeynest
+  HN_REDIS_URL: redis://redis:6379/0
+  HN_JWT_SECRET: ${HN_JWT_SECRET:-dev-insecure-change-me-dev-insecure-change-me}
+  HN_SENSOR_SECRET_KEY: ${HN_SENSOR_SECRET_KEY:-dev-insecure-sensor-key-change-me}
+  HN_CORS_ORIGINS: ${HN_CORS_ORIGINS:-http://localhost:3000}
+  HN_PUBLIC_API_URL: ${HN_PUBLIC_API_URL:-http://host.docker.internal:8000}
+  HN_APP_URL: ${HN_APP_URL:-http://localhost:3000}
+  HN_COOKIE_SECURE: ${HN_COOKIE_SECURE:-false}
+  HN_SMTP_HOST: ${HN_SMTP_HOST:-mailpit}
+  HN_SMTP_PORT: ${HN_SMTP_PORT:-1025}
+  HN_SMTP_STARTTLS: ${HN_SMTP_STARTTLS:-false}
+  HN_TELEGRAM_BOT_TOKEN: ${HN_TELEGRAM_BOT_TOKEN:-}
+  HN_ABUSEIPDB_API_KEY: ${HN_ABUSEIPDB_API_KEY:-}
+  HN_STRIPE_SECRET_KEY: ${HN_STRIPE_SECRET_KEY:-}
+  HN_STRIPE_WEBHOOK_SECRET: ${HN_STRIPE_WEBHOOK_SECRET:-}
+  HN_STRIPE_PRICE_PRO: ${HN_STRIPE_PRICE_PRO:-}
+  HN_DEMO_MODE: ${HN_DEMO_MODE:-true}
+  HN_SENSOR_IMAGE: ${HN_SENSOR_IMAGE:-honeynest/sensor:dev}
+
+services:
+  db:
+    image: timescale/timescaledb:2.17.2-pg16
+    environment:
+      POSTGRES_USER: honeynest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-honeynest}
+      POSTGRES_DB: honeynest
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U honeynest -d honeynest"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ["127.0.0.1:8025:8025"]
+
+  migrate:
+    build: ./backend
+    environment: *backend-env
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment: *backend-env
+    volumes: ["./data/geoip:/data/geoip:ro"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  worker:
+    build: ./backend
+    environment: *backend-env
+    volumes: ["./data/geoip:/data/geoip:ro"]
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-B", "--loglevel=INFO", "--concurrency=2", "--schedule=/tmp/celerybeat-schedule"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        API_INTERNAL_URL: http://api:8000
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+    read_only: true
+    tmpfs: [/tmp, /app/.next/cache]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  # ---- local demo sensors (profile "sensors"); credentials from .env -------
+  sensor-ssh: &sensor
+    profiles: [sensors]
+    build: ./sensors
+    image: honeynest/sensor:dev
+    command: ["ssh"]
+    environment:
+      HN_API_URL: http://api:8000
+      HN_SENSOR_KEY: ${HN_DEMO_SSH_SENSOR_KEY:-}
+    ports: ["127.0.0.1:2222:2222"]
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on: [api]
+  sensor-http:
+    <<: *sensor
+    command: ["http"]
+    environment:
+      HN_API_URL: http://api:8000
+      HN_SENSOR_KEY: ${HN_DEMO_HTTP_SENSOR_KEY:-}
+    ports: ["127.0.0.1:8080:8080"]
+  sensor-ics:
+    <<: *sensor
+    command: ["ics"]
+    environment:
+      HN_API_URL: http://api:8000
+      HN_SENSOR_KEY: ${HN_DEMO_ICS_SENSOR_KEY:-}
+    ports: ["127.0.0.1:10102:10102", "127.0.0.1:5020:5020"]
+
+volumes:
+  pgdata:
