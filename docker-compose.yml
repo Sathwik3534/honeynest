@@ -55,14 +55,17 @@ services:
 
   migrate:
     build: ./backend
+    image: honeynest/api:dev
     environment: *backend-env
     command: ["alembic", "upgrade", "head"]
+    healthcheck: { disable: true }
     depends_on:
       db: { condition: service_healthy }
     restart: "no"
 
   api:
     build: ./backend
+    image: honeynest/api:dev
     environment: *backend-env
     volumes: ["./data/geoip:/data/geoip:ro"]
     ports: ["127.0.0.1:8000:8000"]
@@ -76,9 +79,15 @@ services:
 
   worker:
     build: ./backend
+    image: honeynest/api:dev
     environment: *backend-env
     volumes: ["./data/geoip:/data/geoip:ro"]
     command: ["celery", "-A", "app.worker.celery_app", "worker", "-B", "--loglevel=INFO", "--concurrency=2", "--schedule=/tmp/celerybeat-schedule"]
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.worker.celery_app", "inspect", "ping", "--timeout", "5"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -125,6 +134,7 @@ services:
     command: ["http"]
     environment:
       HN_API_URL: http://api:8000
+      HN_TRUST_XFF: "true"  # lets the simulator spread HTTP attacks across public IPs
       HN_SENSOR_KEY: ${HN_DEMO_HTTP_SENSOR_KEY:-}
     ports: ["127.0.0.1:8080:8080"]
   sensor-ics:
