@@ -15,7 +15,7 @@ RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/opt/venv/bin:$PATH" HOME=/tmp
-RUN groupadd --system --gid 10001 sensor && useradd --system --uid 10001 --gid sensor --no-create-home sensor
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*     && groupadd --system --gid 10001 sensor && useradd --system --uid 10001 --gid sensor --no-create-home sensor
 COPY --from=build /opt/venv /opt/venv
 USER 10001:10001
 # Unprivileged high ports; map to 22/80/102/502 on the host.
