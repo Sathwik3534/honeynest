@@ -16,10 +16,12 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
     String,
+    Text,
     TypeDecorator,
     UniqueConstraint,
     Uuid,
@@ -181,9 +183,57 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class Event(Base):
+    """One honeypot observation. A TimescaleDB hypertable partitioned on ``ts`` in Postgres.
+
+    Every string column here is attacker-controlled. Lengths are capped at ingestion and values
+    are only ever rendered as text by the dashboard.
+    """
+
+    __tablename__ = "events"
+    __table_args__ = (
+        Index("ix_events_org_ts", "org_id", "ts"),
+        Index("ix_events_org_ip_ts", "org_id", "src_ip", "ts"),
+        Index("ix_events_org_session", "org_id", "session_id"),
+        Index("ix_events_org_sensor_ts", "org_id", "sensor_id", "ts"),
+    )
+    # On Postgres the PK becomes (id, ts) because Timescale requires the partition column in
+    # every unique index; see app/pg_extras.py. SQLite keeps a plain rowid PK for tests.
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    ts: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    org_id: Mapped[uuid.UUID] = mapped_column(Uuid)  # no FK: hypertable, retention by policy
+    sensor_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    sensor_type: Mapped[str] = mapped_column(String(8))
+    event_type: Mapped[str] = mapped_column(String(48))
+    src_ip: Mapped[str] = mapped_column(String(45))
+    src_port: Mapped[int | None] = mapped_column(Integer)
+    dst_port: Mapped[int | None] = mapped_column(Integer)
+    session_id: Mapped[str | None] = mapped_column(String(64))
+    username: Mapped[str | None] = mapped_column(String(128))
+    password: Mapped[str | None] = mapped_column(String(128))
+    command: Mapped[str | None] = mapped_column(Text)
+    http_method: Mapped[str | None] = mapped_column(String(16))
+    http_path: Mapped[str | None] = mapped_column(String(1024))
+    user_agent: Mapped[str | None] = mapped_column(String(512))
+    data: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    # --- enrichment (filled by the worker) ---
+    enriched: Mapped[bool] = mapped_column(Boolean, default=False)
+    country: Mapped[str | None] = mapped_column(String(2))
+    city: Mapped[str | None] = mapped_column(String(128))
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    asn: Mapped[int | None] = mapped_column(Integer)
+    as_org: Mapped[str | None] = mapped_column(String(256))
+    tags: Mapped[list[Any]] = mapped_column(JsonType, default=list)
+
+
 __all__ = [
     "AuditLog",
     "Base",
+    "Event",
     "Invite",
     "Membership",
     "Org",

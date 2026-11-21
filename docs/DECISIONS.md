@@ -56,3 +56,27 @@ are bound to an email address and accepting one grants access to another tenant.
 ## D-010 asyncpg tests use a pooled engine
 On Windows, SQLAlchemy `NullPool` + asyncpg occasionally hangs while closing a connection; the
 Postgres test fixture uses a small pool and disposes it per test instead.
+
+## D-011 Ingestion verifies before it parses
+The HMAC is checked over the raw body before JSON parsing or any DB query (the secret is derived
+from the key id, so forged requests cost one HMAC). Then: unknown/rotated key -> 401, nonce reuse
+-> 409 (Redis `SET NX`, TTL = 2x clock skew), timestamp outside ±5 min -> 401, rate limit by event
+count per sensor -> 429. Batches are capped at 500 events / 1 MB and inserted with one multi-row
+`INSERT ... RETURNING id`.
+
+## D-012 Attacker text is normalised, structure is validated
+Free-text fields (username, password, command, path, user agent, `data`) are truncated and have
+NUL bytes escaped instead of being rejected, so hostile input can't make a sensor lose a batch.
+Structural fields (event type allow-list, IP, ports, session id charset) are strictly validated
+and reject the batch. Event timestamps from sensors are accepted only within [now-24h, now+skew].
+
+## D-013 Live feed = worker -> Redis pub/sub -> SSE
+Ingestion commits and enqueues ids; the worker enriches, runs detection, then publishes to
+`hn:feed:<org_id>`. The SSE endpoint only ever subscribes to the caller's org channel. SSE was
+chosen over WebSockets: one-way, plain HTTP (works through the Next.js proxy and Caddy), automatic
+reconnect, and cookie auth/CSRF semantics we already have.
+
+## D-014 Timescale layout
+`events` is a hypertable on `ts` (1-day chunks), PK `(id, ts)`, compressed after 3 days segmented
+by `org_id`, hard retention 90 days. Per-plan retention (7d free / 90d pro) is enforced hourly by
+the worker. Stats queries bucket by epoch arithmetic so the same SQL runs on SQLite in tests.
