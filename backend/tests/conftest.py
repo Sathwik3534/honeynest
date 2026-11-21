@@ -141,3 +141,18 @@ async def bob(app: Any) -> AsyncIterator[Account]:
     acct = await signup(app, "Bob Industries")
     yield acct
     await acct.client.aclose()
+
+
+@pytest.fixture
+def captured() -> Any:
+    """Capture event ids that ingestion would hand to the worker."""
+    from app import pipeline
+
+    ids: list[list[int]] = []
+
+    async def fake(event_ids: list[int]) -> None:
+        ids.append(event_ids)
+
+    pipeline.set_enqueuer(fake)
+    yield ids
+    pipeline.set_enqueuer(None)

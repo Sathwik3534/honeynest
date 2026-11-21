@@ -43,7 +43,6 @@ def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
 
 
 async def _process(ids: list[int]) -> int:
-    from app import services  # noqa: F401  (registers enrichment/detection hooks)
     from app.db import get_sessionmaker
     from app.pipeline import process_events
     from app.redis import get_redis
@@ -55,6 +54,35 @@ async def _process(ids: list[int]) -> int:
 @celery_app.task(name="honeynest.process_events", max_retries=3, default_retry_delay=5)
 def process_events_task(event_ids: list[int]) -> int:
     return run_async(_process([int(i) for i in event_ids][:1000]))
+
+
+@celery_app.task(name="honeynest.deliver_alert", max_retries=3, default_retry_delay=30)
+def deliver_alert_task(alert_id: str) -> dict[str, bool]:
+    async def run() -> dict[str, bool]:
+        import uuid
+
+        from app.db import get_sessionmaker
+        from app.redis import get_redis
+        from app.services.alerts import deliver
+
+        async with get_sessionmaker()() as session:
+            return await deliver(session, get_redis(), uuid.UUID(alert_id))
+
+    return run_async(run())
+
+
+async def _enqueue_delivery(alert_id: Any) -> None:
+    deliver_alert_task.delay(str(alert_id))
+
+
+def _configure_worker() -> None:
+    from app import services  # noqa: F401  (registers pipeline hooks)
+    from app.services.detection import set_alert_sink
+
+    set_alert_sink(_enqueue_delivery)
+
+
+_configure_worker()
 
 
 @celery_app.task(name="honeynest.sensor_status_sweep")

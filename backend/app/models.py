@@ -230,9 +230,91 @@ class Event(Base):
     tags: Mapped[list[Any]] = mapped_column(JsonType, default=list)
 
 
+class Attacker(Base):
+    """Per-tenant rollup of one source IP (the same IP is a separate row in each org)."""
+
+    __tablename__ = "attackers"
+    __table_args__ = (
+        UniqueConstraint("org_id", "ip", name="uq_attacker_org_ip"),
+        Index("ix_attackers_org_last_seen", "org_id", "last_seen"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orgs.id", ondelete="CASCADE"))
+    ip: Mapped[str] = mapped_column(String(45))
+    first_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    event_count: Mapped[int] = mapped_column(BigInteger, default=0)
+    classifications: Mapped[list[Any]] = mapped_column(JsonType, default=list)
+    country: Mapped[str | None] = mapped_column(String(2))
+    asn: Mapped[int | None] = mapped_column(Integer)
+    as_org: Mapped[str | None] = mapped_column(String(256))
+    abuse_score: Mapped[int | None] = mapped_column(Integer)
+    abuse_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class DetectionRule(Base):
+    """A per-org detection rule. Built-in rules are created per org and can be tuned/disabled.
+
+    kinds:
+      threshold   -- >= params.count events of params.event_types from one IP
+                     within params.window_minutes
+      event_match -- any event whose type is in params.event_types
+      pattern     -- built-in: vetted regex set ``params.patterns_key``;
+                     custom: case-insensitive substrings ``params.contains``
+                     (no user-supplied regex => no ReDoS)
+    """
+
+    __tablename__ = "detection_rules"
+    __table_args__ = (UniqueConstraint("org_id", "key", name="uq_rule_org_key"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orgs.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(String(500), default="")
+    kind: Mapped[str] = mapped_column(String(16))
+    severity: Mapped[str] = mapped_column(String(10))
+    tag: Mapped[str] = mapped_column(String(48))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    params: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    __table_args__ = (
+        Index("ix_alerts_org_created", "org_id", "created_at"),
+        Index("ix_alerts_org_dedup", "org_id", "dedup_key", "last_seen_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orgs.id", ondelete="CASCADE"))
+    rule_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("detection_rules.id", ondelete="SET NULL")
+    )
+    rule_key: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(300))
+    severity: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(16), default="open")
+    src_ip: Mapped[str | None] = mapped_column(String(45))
+    sensor_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    dedup_key: Mapped[str] = mapped_column(String(160))
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    event_ids: Mapped[list[Any]] = mapped_column(JsonType, default=list)
+    details: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
 __all__ = [
+    "Alert",
+    "Attacker",
     "AuditLog",
     "Base",
+    "DetectionRule",
     "Event",
     "Invite",
     "Membership",

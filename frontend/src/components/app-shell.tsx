@@ -1,6 +1,17 @@
 "use client";
 
-import { Activity, Bell, Bug, LayoutDashboard, LogOut, Radar, Search, Settings, Shield } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  Bug,
+  Crosshair,
+  LayoutDashboard,
+  LogOut,
+  Radar,
+  Search,
+  Settings,
+  Shield,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect } from "react";
@@ -16,6 +27,7 @@ const NAV = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/live", label: "Live feed", icon: Activity },
   { href: "/events", label: "Events", icon: Search },
+  { href: "/attackers", label: "Attackers", icon: Crosshair },
   { href: "/sensors", label: "Sensors", icon: Radar },
   { href: "/alerts", label: "Alerts", icon: Bell },
   { href: "/settings", label: "Settings", icon: Settings },

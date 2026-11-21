@@ -123,3 +123,22 @@ The per-user cap (5 concurrent streams) is a Redis sorted set of connection leas
 stream's ping loop. A plain counter leaked when a proxy dropped the client without the server
 noticing; leases expire on their own. Streams also end after 10 minutes and EventSource
 reconnects, bounding any orphaned upstream connection.
+
+## D-022 Detection rules: vetted regex for built-ins, substrings for custom
+Built-in signatures (malware download, exploit payloads, persistence, miners, scanners) are
+reviewed regexes without nested quantifiers, run on inputs already capped at 4 KB (a test asserts
+linear time on hostile input). Tenants can tune thresholds/severity or disable built-ins, and add
+custom rules that match case-insensitive *substrings* only, so no tenant can submit a
+catastrophic-backtracking regex to the shared worker.
+
+## D-023 Alert dedup, ordering and delivery
+Alerts are keyed `rule:src_ip`; hits within the rule window fold into the open alert (count++,
+event ids appended) instead of creating new rows. Alerts are published/enqueued only after the
+pipeline transaction commits. Delivery is a separate Celery task: severity floor per org, email
+(SMTP) and Telegram (fixed host, no `parse_mode`, so attacker text can't inject formatting),
+capped at 30 notifications/org/hour to survive alert storms, never sent twice.
+
+## D-024 Enrichment degrades gracefully
+GeoIP/ASN use any MaxMind-format DB (GeoLite2 or DB-IP Lite) if present under `data/geoip`;
+otherwise events are marked enriched with no geo. AbuseIPDB runs only when a key is configured,
+is cached 24 h in Redis and limited to 5 lookups per batch. Private addresses are never looked up.
