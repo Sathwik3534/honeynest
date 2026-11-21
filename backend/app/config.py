@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HN_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="HN_", env_file=".env", extra="ignore", env_ignore_empty=True
+    )
 
     env: Literal["dev", "test", "prod"] = "dev"
     app_name: str = "HoneyNest"
@@ -30,7 +32,9 @@ class Settings(BaseSettings):
     sensor_secret_key: SecretStr = SecretStr("dev-insecure-sensor-key-change-me")
 
     # --- http --------------------------------------------------------------
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:3000"]
+    )
     public_api_url: str = "http://localhost:8000"
     sensor_image: str = "ghcr.io/honeynest/sensor:latest"
 

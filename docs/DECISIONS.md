@@ -80,3 +80,21 @@ reconnect, and cookie auth/CSRF semantics we already have.
 `events` is a hypertable on `ts` (1-day chunks), PK `(id, ts)`, compressed after 3 days segmented
 by `org_id`, hard retention 90 days. Per-plan retention (7d free / 90d pro) is enforced hourly by
 the worker. Stats queries bucket by epoch arithmetic so the same SQL runs on SQLite in tests.
+
+## D-015 Sensors are low-interaction by construction
+The SSH sensor is asyncssh with a scripted fake shell (`FakeShell`): no subprocess, no real
+filesystem, no outbound connections (`wget`/`curl` print DNS failures), TCP/X11/agent forwarding
+and SCP refused, 10 min session cap, 200 commands, 6 auth attempts. A fixed list of weak
+credentials (root/123456, admin/admin, ...) is accepted so bots proceed to post-auth behaviour.
+The HTTP sensor serves fake login panels and a per-boot canary `.env`. Everything an attacker
+sends is recorded, capped and shipped; nothing is executed.
+
+## D-016 Sensor runtime sandbox
+Image runs as uid 10001 on a read-only rootfs with a 16 MB noexec tmpfs, all capabilities dropped,
+`no-new-privileges`, 128 pids, 256 MB RAM, 0.5 CPU. Services listen on unprivileged ports
+(2222/8080/10102/5020) and Docker maps 22/80/102/502, so no `NET_BIND_SERVICE` is needed. Host keys
+are generated in memory per boot unless `HN_SSH_HOST_KEY` is provided.
+
+## D-017 X-Forwarded-For only when explicitly trusted
+The HTTP sensor records the TCP peer by default. `HN_TRUST_XFF=true` (for sensors behind a CDN, and
+the local demo so the simulator can spread traffic geographically) uses the left-most valid XFF.
