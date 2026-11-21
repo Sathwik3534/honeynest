@@ -98,3 +98,28 @@ are generated in memory per boot unless `HN_SSH_HOST_KEY` is provided.
 ## D-017 X-Forwarded-For only when explicitly trusted
 The HTTP sensor records the TCP peer by default. `HN_TRUST_XFF=true` (for sensors behind a CDN, and
 the local demo so the simulator can spread traffic geographically) uses the left-most valid XFF.
+
+## D-018 Dashboard XSS defence in depth
+1. All attacker strings render through `<Untrusted>` as React text nodes; it also makes control,
+   zero-width and bidi characters visible and caps length. 2. ESLint bans `dangerouslySetInnerHTML`,
+   `innerHTML`/`outerHTML` and `insertAdjacentHTML`. 3. A per-request nonce CSP with
+   `'strict-dynamic'` (set in `src/proxy.ts`) means even an escaping bug can't run injected script.
+   4. Live-feed messages are shape-checked before use. 5. CSV export neutralises formula injection.
+   A Playwright test ingests XSS payloads and asserts nothing executes.
+   Trade-off: `style-src 'unsafe-inline'` because charts/maps set inline style attributes.
+
+## D-019 Pages are dynamically rendered; Cache Components disabled
+Nonces require per-request rendering, and every page is behind auth, so the root layout calls
+`connection()` and `cacheComponents` is off. Data is fetched client-side with SWR through the
+same-origin `/api` rewrite.
+
+## D-020 Map without a tile server
+Leaflet draws bundled Natural Earth country outlines (world-atlas 110m) instead of fetching
+third-party tiles: no viewer IP/viewport leaks to a map CDN, works offline, and the CSP keeps
+`img-src`/`connect-src` at `'self'`. Antimeridian-crossing rings are unwrapped client-side.
+
+## D-021 SSE stream slots are expiring leases
+The per-user cap (5 concurrent streams) is a Redis sorted set of connection leases refreshed by the
+stream's ping loop. A plain counter leaked when a proxy dropped the client without the server
+noticing; leases expire on their own. Streams also end after 10 minutes and EventSource
+reconnects, bounding any orphaned upstream connection.

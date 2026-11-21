@@ -18,3 +18,4 @@ frontend/test-results/
 frontend/playwright-report/
 loadtest/results/
 .DS_Store
+.claude/settings.local.json
