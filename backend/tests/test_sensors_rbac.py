@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 import shlex
 
+import yaml
+
 from app import mailer
 from tests.conftest import signup
 
@@ -19,6 +21,12 @@ async def test_create_sensor_returns_credentials_once(alice):
     assert "10001:10001" in cmd
     assert "-p" in cmd and "22:2222" in cmd
     assert body["sensor"]["status"] == "never_seen"
+    compose = yaml.safe_load(body["compose_snippet"])
+    net = compose["networks"]["honeypot"]
+    assert net["ipam"]["config"][0]["subnet"] == "172.31.250.0/24"
+    (svc,) = compose["services"].values()
+    assert svc["networks"] == ["honeypot"] and svc["read_only"] is True
+    assert svc["cap_drop"] == ["ALL"] and svc["user"] == "10001:10001"
     # The key is not retrievable afterwards.
     listed = (await alice.client.get("/api/v1/sensors")).json()
     assert key not in str(listed)
