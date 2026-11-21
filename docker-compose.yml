@@ -23,6 +23,8 @@ x-backend-env: &backend-env
   HN_STRIPE_PRICE_PRO: ${HN_STRIPE_PRICE_PRO:-}
   HN_DEMO_MODE: ${HN_DEMO_MODE:-true}
   HN_SENSOR_IMAGE: ${HN_SENSOR_IMAGE:-honeynest/sensor:dev}
+  HN_INGEST_RATE_PER_MINUTE: ${HN_INGEST_RATE_PER_MINUTE:-6000}
+  HN_AUTH_RATE_PER_MINUTE: ${HN_AUTH_RATE_PER_MINUTE:-20}
 
 services:
   db:
@@ -70,6 +72,7 @@ services:
       <<: *backend-env
       # Trust X-Forwarded-For only from the compose network (the web proxy / Caddy).
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}  # uvicorn worker processes
     volumes: ["./data/geoip:/data/geoip:ro"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
@@ -85,7 +88,7 @@ services:
     image: honeynest/api:dev
     environment: *backend-env
     volumes: ["./data/geoip:/data/geoip:ro"]
-    command: ["celery", "-A", "app.worker.celery_app", "worker", "-B", "--loglevel=INFO", "--concurrency=2", "--schedule=/tmp/celerybeat-schedule"]
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-B", "--loglevel=INFO", "--concurrency=${WORKER_CONCURRENCY:-4}", "--schedule=/tmp/celerybeat-schedule"]
     healthcheck:
       test: ["CMD", "celery", "-A", "app.worker.celery_app", "inspect", "ping", "--timeout", "5"]
       interval: 30s

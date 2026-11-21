@@ -38,6 +38,8 @@ KEY_ID_RE = re.compile(r"^[a-f0-9]{24}$")
 NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 SIG_RE = re.compile(r"^[a-f0-9]{64}$")
 
+SENSOR_FLUSH_SECONDS = 5
+
 _UNAUTH = HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid sensor credentials or signature")
 
 
@@ -138,16 +140,23 @@ async def ingest_events(
     if rows:
         result = await session.execute(insert(Event).returning(Event.id), rows)
         ids = [int(i) for i in result.scalars()]
-    await session.execute(
-        update(Sensor)
-        .where(Sensor.id == sensor.id)
-        .values(
-            last_seen_at=now,
-            last_ip=client_ip(request),
-            sensor_version=batch.sensor_version,
-            event_count=Sensor.event_count + n,
+    # Sensor stats are a hot row: updating it on every batch serialises concurrent ingests on its
+    # row lock. Counts accumulate in Redis and are flushed at most every few seconds per sensor.
+    pending_key = f"sensor-pending:{sensor.id}"
+    if n:
+        await redis.incrby(pending_key, n)
+    if await redis.set(f"sensor-flush:{sensor.id}", b"1", nx=True, ex=SENSOR_FLUSH_SECONDS):
+        flushed = int(await redis.getdel(pending_key) or 0)
+        await session.execute(
+            update(Sensor)
+            .where(Sensor.id == sensor.id)
+            .values(
+                last_seen_at=now,
+                last_ip=client_ip(request),
+                sensor_version=batch.sensor_version,
+                event_count=Sensor.event_count + flushed,
+            )
         )
-    )
     await session.commit()
     if ids:
         await enqueue_processing(ids)
