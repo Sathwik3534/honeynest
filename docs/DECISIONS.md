@@ -26,3 +26,33 @@ service functions directly and never need a broker.
 Next.js rewrites `/api/*` to the backend. Cookies are therefore first-party, `SameSite=Strict`
 works, and CORS can stay locked to the app origin. In production the reverse proxy (Caddy) routes
 `/api/*` straight to the API.
+
+## D-006 Sensor credentials are derived, not stored
+A sensor API key is `hnk_<key_id>_<secret>` with `secret = HMAC-SHA256(HN_SENSOR_SECRET_KEY,
+key_id)`. Only `key_id` is stored. A database dump alone therefore yields no usable sensor
+credential; rotating a key just swaps `key_id` (the old one stops working immediately). Trade-off:
+rotating the master key invalidates every sensor at once, which we accept and document.
+Sensors never send the secret: each request carries `X-HN-Key-Id`, a timestamp, a nonce and an
+HMAC of the body.
+
+## D-007 Session cookies + double-submit CSRF
+Access JWT (15 min, HS256 pinned, issuer checked) and an opaque refresh token (14 days) are
+httpOnly, `SameSite=Strict` cookies; the refresh cookie is scoped to `/api/v1/auth`. Refresh tokens
+rotate on every use and are grouped in families: presenting an already-used token revokes the
+whole family (theft detection). CSRF: a JS-readable `hn_csrf` cookie must be echoed in
+`X-CSRF-Token` on every unsafe cookie-authenticated request, and a present `Origin` header must be
+on the allow-list. Bearer-token API clients are exempt (browsers can't forge that header).
+
+## D-008 Cross-tenant lookups return 404, never 403
+`get_owned_or_404()` filters by `org_id` in SQL, so another tenant's object is indistinguishable
+from a missing one. Membership/role is re-read on every request (not trusted from the JWT) so
+removals and demotions take effect immediately.
+
+## D-009 Email verification is "soft"
+Verification mail is sent (Mailpit in dev, logged if SMTP is unset) but unverified users can still
+sign in and use their own org. Verification *is* required to accept an org invite, because invites
+are bound to an email address and accepting one grants access to another tenant.
+
+## D-010 asyncpg tests use a pooled engine
+On Windows, SQLAlchemy `NullPool` + asyncpg occasionally hangs while closing a connection; the
+Postgres test fixture uses a small pool and disposes it per test instead.
