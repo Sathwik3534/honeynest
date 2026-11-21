@@ -1,26 +1,114 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
+/* HoneyNest: dark-first SOC palette with a honey accent. Tokens follow shadcn/ui naming. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: oklch(0.985 0.002 90);
+  --foreground: oklch(0.2 0.01 260);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.01 260);
+  --muted: oklch(0.955 0.004 260);
+  --muted-foreground: oklch(0.5 0.015 260);
+  --border: oklch(0.9 0.006 260);
+  --input: oklch(0.9 0.006 260);
+  --primary: oklch(0.72 0.16 70);
+  --primary-foreground: oklch(0.2 0.03 60);
+  --secondary: oklch(0.95 0.005 260);
+  --secondary-foreground: oklch(0.25 0.01 260);
+  --accent: oklch(0.95 0.03 80);
+  --accent-foreground: oklch(0.25 0.03 60);
+  --destructive: oklch(0.6 0.2 25);
+  --success: oklch(0.65 0.15 150);
+  --warning: oklch(0.75 0.15 75);
+  --ring: oklch(0.72 0.16 70);
+  --chart-1: oklch(0.72 0.16 70);
+  --chart-2: oklch(0.65 0.15 230);
+  --chart-3: oklch(0.62 0.19 25);
+  --chart-4: oklch(0.65 0.15 150);
+  --chart-5: oklch(0.6 0.15 300);
+  --map-land: oklch(0.9 0.006 260);
+  --map-water: oklch(0.97 0.004 240);
+  --radius: 0.6rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.16 0.012 260);
+    --foreground: oklch(0.93 0.008 260);
+    --card: oklch(0.2 0.014 260);
+    --card-foreground: oklch(0.93 0.008 260);
+    --muted: oklch(0.25 0.014 260);
+    --muted-foreground: oklch(0.68 0.015 260);
+    --border: oklch(0.3 0.015 260);
+    --input: oklch(0.32 0.015 260);
+    --primary: oklch(0.78 0.15 75);
+    --primary-foreground: oklch(0.2 0.03 60);
+    --secondary: oklch(0.26 0.014 260);
+    --secondary-foreground: oklch(0.9 0.008 260);
+    --accent: oklch(0.3 0.04 75);
+    --accent-foreground: oklch(0.93 0.03 80);
+    --destructive: oklch(0.65 0.2 25);
+    --map-land: oklch(0.3 0.015 260);
+    --map-water: oklch(0.19 0.013 260);
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  border-color: var(--border);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+.leaflet-container {
+  background: var(--map-water);
+  font-family: var(--font-sans);
+}
+
+/* Leaflet writes SVG presentation attributes, which can't use var(); CSS rules override them. */
+.hn-land {
+  stroke: var(--border);
+  fill: var(--map-land);
+}
+.hn-marker {
+  stroke: var(--primary);
+  fill: var(--primary);
+}
+.hn-marker-recent {
+  stroke: var(--destructive);
+  fill: var(--destructive);
 }
