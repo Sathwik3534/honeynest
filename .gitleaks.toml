@@ -1,0 +1,15 @@
+# gitleaks config: default rules + allowlist for deliberate, non-secret test fixtures.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures and documented dev-only placeholders"
+paths = [
+  '''(^|/)tests?/''',
+  '''(^|/)e2e/''',
+  '''\.env\.example$''',
+  '''docs/.*\.md$''',
+  '''(^|/)uv\.lock$''',
+  '''package-lock\.json$''',
+]
+regexes = ['''dev-insecure-[a-z-]+''']
