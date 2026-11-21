@@ -27,5 +27,5 @@ seed:          ## create demo org/users/sensors + sample events
 simulate:      ## fire fake attacks at the local sensors
 	cd sensors && uv run python ../scripts/simulate_attacks.py
 
-loadtest:
-	cd backend && uv run python ../loadtest/ingest_bench.py
+loadtest:      ## k6 against the local stack (see loadtest/RESULTS.md)
+	docker run --rm -i --network honeynest_default -e API=http://api:8000 	  -v "$(CURDIR)/loadtest:/scripts" grafana/k6:0.57.0 run /scripts/k6_ingest.js

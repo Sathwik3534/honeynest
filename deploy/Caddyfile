@@ -1,0 +1,28 @@
+# HoneyNest production reverse proxy. Caddy obtains and renews the TLS certificate.
+# Set HN_DOMAIN (e.g. honeynest.example.com) and point its A/AAAA record at this host.
+{$HN_DOMAIN} {
+	encode zstd gzip
+
+	# API (incl. sensor ingestion and SSE) goes straight to FastAPI.
+	handle /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1 # stream SSE immediately
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	# Everything else is the Next.js dashboard (it sets its own nonce CSP per request).
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
