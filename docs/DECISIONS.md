@@ -142,3 +142,13 @@ capped at 30 notifications/org/hour to survive alert storms, never sent twice.
 GeoIP/ASN use any MaxMind-format DB (GeoLite2 or DB-IP Lite) if present under `data/geoip`;
 otherwise events are marked enriched with no geo. AbuseIPDB runs only when a key is configured,
 is cached 24 h in Redis and limited to 5 lookups per batch. Private addresses are never looked up.
+
+## D-025 ICS sensor: snap7 server + own S7 parser + own Modbus server
+python-snap7 3.x ships a pure-Python S7 server that answers like a real CPU (reads, writes,
+SZL, STOP/START, block transfer) but only exposes read/write callbacks. We subclass it and observe
+every raw PDU with our own bounds-checked parser (fuzzed in tests) before delegating, so STOP,
+program upload/download and SZL reads are all reported. The dependency is pinned to 3.6.x because
+the hook is a private method. Modbus/TCP is a small asyncio server with a simulated register
+bank (writes take effect, inputs drift like process values), strict MBAP length checks, idle
+timeouts and per-connection request caps. ICS rules: S7 STOP (critical), program transfer
+(critical), S7/Modbus writes (high), reconnaissance threshold (medium).
