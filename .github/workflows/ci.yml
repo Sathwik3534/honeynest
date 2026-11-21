@@ -27,7 +27,7 @@ jobs:
       HN_TEST_DATABASE_URL: postgresql+asyncpg://honeynest:honeynest@localhost:5432/honeynest_test
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with: { enable-cache: true }
       - run: uv sync --frozen --python 3.12
       - name: Lint
@@ -48,7 +48,7 @@ jobs:
     defaults: { run: { working-directory: sensors } }
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with: { enable-cache: true }
       - run: uv sync --frozen --python 3.12
       - run: uv run ruff check . && uv run ruff format --check .
