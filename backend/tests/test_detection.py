@@ -347,3 +347,23 @@ async def test_builtin_rules_created_per_org(alice, bob):
         n = (await session.execute(select(func.count()).select_from(DetectionRule))).scalar_one()
     assert n == len(a) * 2
     _ = Event
+
+
+async def test_ics_rules(client, alice, redis, captured, sink):
+    sc = SensorClient(client, (await make_sensor(alice, "plc-1", "ics"))["api_key"])
+    ics = {"username": None, "password": None, "src_ip": "192.0.2.77", "session_id": "s7abc"}
+    await sc.send(
+        [ev(event_type="s7.read", command=f"read DB1.DBB{i} len=4", **ics) for i in range(20)]
+        + [
+            ev(event_type="modbus.write", command="register 1 := 9999", **ics),
+            ev(event_type="s7.download", command="block download", **ics),
+        ]
+    )
+    await run_pipeline(redis, captured)
+    items = (await alice.client.get("/api/v1/alerts")).json()["items"]
+    by_rule = {a["rule_key"]: a for a in items}
+    assert by_rule["ics_recon"]["severity"] == "medium"
+    assert by_rule["ics_write"]["severity"] == "high"
+    assert by_rule["s7_program_transfer"]["severity"] == "critical"
+    att = (await alice.client.get("/api/v1/attackers/192.0.2.77")).json()
+    assert set(att["classifications"]) == {"ics_tamper", "scanner"}

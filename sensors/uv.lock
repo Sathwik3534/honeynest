@@ -742,7 +742,7 @@ dev = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.11" },
     { name = "asyncssh", specifier = ">=2.18" },
-    { name = "python-snap7", specifier = ">=2.0" },
+    { name = "python-snap7", specifier = ">=3.6,<3.7" },
 ]
 
 [package.metadata.requires-dev]
