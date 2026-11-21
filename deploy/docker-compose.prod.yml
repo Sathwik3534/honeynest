@@ -1,0 +1,83 @@
+# Production override:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+# Only Caddy is published (80/443). Requires a filled-in .env (see docs/DEPLOY.md).
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      HN_DOMAIN: ${HN_DOMAIN:?set HN_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, web]
+    networks: [edge, default]
+
+  db:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  mailpit:
+    profiles: [dev-only]
+
+  migrate:
+    environment: &prod-env
+      HN_ENV: prod
+      HN_DATABASE_URL: postgresql+asyncpg://honeynest:${POSTGRES_PASSWORD}@db:5432/honeynest
+      HN_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      HN_JWT_SECRET: ${HN_JWT_SECRET:?set HN_JWT_SECRET}
+      HN_SENSOR_SECRET_KEY: ${HN_SENSOR_SECRET_KEY:?set HN_SENSOR_SECRET_KEY}
+      HN_COOKIE_SECURE: "true"
+      HN_APP_URL: https://${HN_DOMAIN}
+      HN_PUBLIC_API_URL: https://${HN_DOMAIN}
+      HN_CORS_ORIGINS: https://${HN_DOMAIN}
+      HN_SMTP_HOST: ${HN_SMTP_HOST:-}
+      HN_SMTP_PORT: ${HN_SMTP_PORT:-587}
+      HN_SMTP_USER: ${HN_SMTP_USER:-}
+      HN_SMTP_PASSWORD: ${HN_SMTP_PASSWORD:-}
+      HN_SMTP_FROM: ${HN_SMTP_FROM:-alerts@honeynest.local}
+      HN_SMTP_STARTTLS: ${HN_SMTP_STARTTLS:-true}
+      HN_TELEGRAM_BOT_TOKEN: ${HN_TELEGRAM_BOT_TOKEN:-}
+      HN_ABUSEIPDB_API_KEY: ${HN_ABUSEIPDB_API_KEY:-}
+      HN_STRIPE_SECRET_KEY: ${HN_STRIPE_SECRET_KEY:-}
+      HN_STRIPE_WEBHOOK_SECRET: ${HN_STRIPE_WEBHOOK_SECRET:-}
+      HN_STRIPE_PRICE_PRO: ${HN_STRIPE_PRICE_PRO:-}
+      HN_DEMO_MODE: ${HN_DEMO_MODE:-false}
+      HN_SENSOR_IMAGE: ${HN_SENSOR_IMAGE:-ghcr.io/honeynest/sensor:latest}
+
+  api:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      # Only Caddy (on the default network) may set X-Forwarded-For.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
+
+  worker:
+    restart: unless-stopped
+    environment: *prod-env
+
+  web:
+    ports: !reset []
+    restart: unless-stopped
+
+networks:
+  edge: {}
+
+volumes:
+  caddy_data:
+  caddy_config:
