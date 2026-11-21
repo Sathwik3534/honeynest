@@ -26,7 +26,7 @@ jobs:
     env:
       HN_TEST_DATABASE_URL: postgresql+asyncpg://honeynest:honeynest@localhost:5432/honeynest_test
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with: { enable-cache: true }
       - run: uv sync --frozen --python 3.12
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: sensors } }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with: { enable-cache: true }
       - run: uv sync --frozen --python 3.12
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
@@ -74,7 +74,7 @@ jobs:
   secrets-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: gitleaks (full history)
         run: |
@@ -90,7 +90,7 @@ jobs:
           - { name: sensor, context: sensors }
           - { name: web, context: frontend }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - run: docker build -t honeynest/${{ matrix.name }}:ci ${{ matrix.context }}
       # Trivy runs from its pinned container image (no third-party action to resolve).
@@ -105,7 +105,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [images]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - name: Start stack
