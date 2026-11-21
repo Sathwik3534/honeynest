@@ -9,7 +9,16 @@ import { NextRequest, NextResponse } from "next/server";
  * 'strict-dynamic': even if an escaping bug slipped through, injected markup can't run script.
  */
 
-const PROTECTED = ["/dashboard", "/live", "/events", "/sessions", "/sensors", "/alerts", "/settings"];
+const PROTECTED = [
+  "/dashboard",
+  "/live",
+  "/events",
+  "/sessions",
+  "/sensors",
+  "/alerts",
+  "/attackers",
+  "/settings",
+];
 
 export function buildCsp(nonce: string, isDev: boolean): string {
   return [

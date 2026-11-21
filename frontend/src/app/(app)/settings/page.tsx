@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import type { AuditEntry, Member, Page, Role } from "@/lib/types";
+import type { AlertSettings, AuditEntry, Member, Page, Role } from "@/lib/types";
 
 function Members() {
   const me = useCurrentUser();
@@ -148,6 +148,109 @@ function Members() {
   );
 }
 
+function Notifications() {
+  const me = useCurrentUser();
+  const manage = canManage(me);
+  const { data, mutate } = useApi<AlertSettings>("/org/alert-settings");
+  const [error, setError] = useState<unknown>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  if (!data) return null;
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const body: AlertSettings = {
+      email_enabled: f.get("email_enabled") === "on",
+      emails: String(f.get("emails") ?? "")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean),
+      telegram_enabled: f.get("telegram_enabled") === "on",
+      telegram_chat_id: String(f.get("telegram_chat_id") ?? "").trim() || null,
+      min_severity: f.get("min_severity") as AlertSettings["min_severity"],
+    };
+    setError(null);
+    setSaved(null);
+    try {
+      await api("/org/alert-settings", { method: "PUT", json: body });
+      await mutate();
+      setSaved("Saved.");
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  async function test() {
+    setError(null);
+    try {
+      const r = await api<{ email: boolean | null; telegram: boolean | null }>("/org/alert-settings/test", {
+        method: "POST",
+      });
+      setSaved(`Test sent: email ${String(r.email ?? "off")}, telegram ${String(r.telegram ?? "off")}`);
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Alert notifications</CardTitle>
+        <CardDescription>
+          Email and Telegram for alerts at or above a severity. At most 30 notifications per hour per
+          organization.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={save}>
+          <fieldset disabled={!manage} className="contents">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="email_enabled" defaultChecked={data.email_enabled} /> Email
+            </label>
+            <Input
+              name="emails"
+              placeholder="soc@example.com, oncall@example.com"
+              defaultValue={data.emails.join(", ")}
+              aria-label="Alert emails"
+            />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="telegram_enabled" defaultChecked={data.telegram_enabled} />{" "}
+              Telegram
+            </label>
+            <Input
+              name="telegram_chat_id"
+              placeholder="Chat id (e.g. -1001234567890) or @channel"
+              defaultValue={data.telegram_chat_id ?? ""}
+              aria-label="Telegram chat id"
+            />
+            <label className="text-sm" htmlFor="min_severity">
+              Minimum severity
+            </label>
+            <Select id="min_severity" name="min_severity" defaultValue={data.min_severity}>
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+              <option value="critical">critical</option>
+            </Select>
+            {manage ? (
+              <div className="flex gap-2 sm:col-span-2">
+                <Button type="submit">Save</Button>
+                <Button type="button" variant="outline" onClick={() => void test()}>
+                  Send test
+                </Button>
+              </div>
+            ) : null}
+          </fieldset>
+        </form>
+        <div className="mt-3 space-y-2">
+          <ErrorNote error={error} />
+          {saved ? <p className="text-xs text-muted-foreground">{saved}</p> : null}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function AuditLog() {
   const me = useCurrentUser();
   const { data } = useApi<Page<AuditEntry>>(
@@ -202,6 +305,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description="Organization, members and audit trail." />
       <div className="space-y-4">
         <Members />
+        <Notifications />
         <AuditLog />
       </div>
     </>

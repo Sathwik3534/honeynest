@@ -13,6 +13,8 @@ from app.models import Event, Org, Sensor, utcnow
 from app.pipeline import publish
 from app.plans import PLANS
 from app.redis import get_redis
+from app.services.alerts import sensor_offline_alerts
+from app.services.detection import alert_to_feed, announce
 
 log = logging.getLogger("honeynest.maintenance")
 
@@ -51,15 +53,9 @@ async def sweep_sensor_status() -> int:
                     else None,
                 },
             )
-        try:
-            from app.services.alerts import (  # type: ignore[import-not-found,unused-ignore]
-                sensor_offline_alerts,
-            )
-
-            await sensor_offline_alerts(session, list(rows))
-        except ImportError:  # alerts module arrives in a later phase
-            pass
+        alerts = await sensor_offline_alerts(session, list(rows))
         await session.commit()
+        await announce(redis, [(a.org_id, alert_to_feed(a), a.id) for a in alerts])
     return len(rows)
 
 

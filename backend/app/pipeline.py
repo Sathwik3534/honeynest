@@ -79,7 +79,18 @@ async def process_events(session: AsyncSession, redis: Redis, event_ids: Sequenc
         except Exception:  # a failing enricher must not drop the live feed
             log.exception("pipeline hook %s failed", getattr(hook, "__name__", hook))
             await session.rollback()
+            session.info.pop("after_commit", None)
+            events = list(
+                (
+                    await session.execute(select(Event).where(Event.id.in_(list(event_ids))))
+                ).scalars()
+            )
     await session.commit()
+    for callback in session.info.pop("after_commit", []):
+        try:
+            await callback()
+        except Exception:
+            log.exception("post-commit callback failed")
 
     sensor_ids = {e.sensor_id for e in events}
     names = dict(

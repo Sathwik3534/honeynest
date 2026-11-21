@@ -8,7 +8,6 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import orjson
-import pytest
 
 from app import pipeline
 from app.db import get_sessionmaker
@@ -37,18 +36,6 @@ class SensorClient:
     async def send(self, events, *, path="/api/v1/ingest/events", **kw):
         body = orjson.dumps({"sensor_version": "test-1", "events": events})
         return await self.http.post(path, content=body, headers=self.headers(body, **kw))
-
-
-@pytest.fixture
-def captured(monkeypatch):
-    ids: list[list[int]] = []
-
-    async def fake(event_ids):
-        ids.append(event_ids)
-
-    pipeline.set_enqueuer(fake)
-    yield ids
-    pipeline.set_enqueuer(None)
 
 
 async def make_sensor(acct, name="edge", type_="ssh"):

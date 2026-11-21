@@ -171,3 +171,59 @@ export interface AuditEntry {
 }
 
 export type Severity = "low" | "medium" | "high" | "critical";
+
+export interface Alert {
+  id: string;
+  rule_key: string;
+  title: string; // contains attacker-controlled text
+  severity: Severity;
+  status: "open" | "acknowledged" | "resolved";
+  src_ip: string | null;
+  sensor_id: string | null;
+  count: number;
+  event_ids: number[];
+  details: Record<string, unknown>;
+  created_at: string;
+  last_seen_at: string;
+  notified_at: string | null;
+}
+
+export interface Rule {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  kind: "threshold" | "event_match" | "pattern";
+  severity: Severity;
+  tag: string;
+  enabled: boolean;
+  builtin: boolean;
+  params: {
+    event_types?: string[];
+    count?: number;
+    window_minutes?: number;
+    contains?: string[];
+    patterns_key?: string;
+    alert?: boolean;
+  };
+}
+
+export interface AlertSettings {
+  email_enabled: boolean;
+  emails: string[];
+  telegram_enabled: boolean;
+  telegram_chat_id: string | null;
+  min_severity: Severity;
+}
+
+export interface Attacker {
+  ip: string;
+  first_seen: string;
+  last_seen: string;
+  event_count: number;
+  classifications: string[];
+  country: string | null;
+  asn: number | null;
+  as_org: string | null;
+  abuse_score: number | null;
+}

@@ -15,6 +15,8 @@ export class ApiError extends Error {
 }
 
 const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+// Endpoints where a 401 means "bad credentials", not "access token expired".
+const NO_REFRESH = new Set(["/auth/login", "/auth/signup", "/auth/refresh", "/auth/logout"]);
 
 export function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -70,7 +72,7 @@ export async function api<T>(
     credentials: "same-origin",
     body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
   });
-  if (res.status === 401 && retry && !path.startsWith("/auth/")) {
+  if (res.status === 401 && retry && !NO_REFRESH.has(path)) {
     if (await refreshSession()) return api<T>(path, init, false);
   }
   if (res.status === 204) return undefined as T;
