@@ -93,20 +93,13 @@ jobs:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
       - run: docker build -t honeynest/${{ matrix.name }}:ci ${{ matrix.context }}
-      - name: Trivy image scan (fail on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: honeynest/${{ matrix.name }}:ci
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-      - name: Trivy report (HIGH, informational)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: honeynest/${{ matrix.name }}:ci
-          severity: HIGH
-          ignore-unfixed: true
-          exit-code: "0"
+      # Trivy runs from its pinned container image (no third-party action to resolve).
+      - name: Trivy image scan (fail on fixable CRITICAL, report HIGH)
+        env:
+          TRIVY: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache aquasec/trivy:0.58.1
+        run: |
+          $TRIVY image --quiet --ignore-unfixed --severity HIGH --exit-code 0 honeynest/${{ matrix.name }}:ci
+          $TRIVY image --quiet --ignore-unfixed --severity CRITICAL --exit-code 1 honeynest/${{ matrix.name }}:ci
 
   e2e:
     runs-on: ubuntu-latest
