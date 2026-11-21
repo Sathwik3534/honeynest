@@ -354,3 +354,31 @@ async def verify_email(body: VerifyEmailIn, session: SessionDep) -> Response:
     user.verification_token_hash = None
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/demo", response_model=MeOut)
+async def demo_login(
+    request: Request, response: Response, session: SessionDep, redis: RedisDep
+) -> MeOut:
+    """Public, read-only demo session (viewer in the seeded demo org). Off unless HN_DEMO_MODE."""
+    s = get_settings()
+    if not s.demo_mode:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Demo mode is disabled")
+    await _auth_rate_limit(redis, request)
+    row = (
+        await session.execute(
+            select(User, Org, Membership.role)
+            .join(Membership, Membership.user_id == User.id)
+            .join(Org, Org.id == Membership.org_id)
+            .where(
+                Org.slug == s.demo_org_slug, Org.is_demo.is_(True), Membership.role == Role.viewer
+            )
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Demo data not seeded")
+    user, org, role = row
+    await _issue_session(session, response, request, user, org.id)
+    await session.commit()
+    return await _me(session, user, org, Role(role))
