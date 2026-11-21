@@ -227,3 +227,12 @@ export interface Attacker {
   as_org: string | null;
   abuse_score: number | null;
 }
+
+export interface BillingStatus {
+  plan: string;
+  plans: { id: string; name: string; max_sensors: number; retention_days: number; price_usd_month: number }[];
+  sensors_used: number;
+  sensor_limit: number;
+  stripe_enabled: boolean;
+  has_customer: boolean;
+}

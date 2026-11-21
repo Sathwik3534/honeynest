@@ -7,7 +7,7 @@ import logging
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, detections, events, ingest, orgs, sensors, stream
+from app.api import auth, billing, detections, events, ingest, orgs, sensors, stream
 from app.config import get_settings
 from app.middleware import BodySizeLimitMiddleware, CSRFMiddleware, SecurityHeadersMiddleware
 
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     api.include_router(events.router)
     api.include_router(stream.router)
     api.include_router(detections.router)
+    api.include_router(billing.router)
     app.include_router(api)
 
     @app.get("/healthz", tags=["meta"])

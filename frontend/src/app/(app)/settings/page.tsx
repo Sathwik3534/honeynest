@@ -21,7 +21,8 @@ import {
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import type { AlertSettings, AuditEntry, Member, Page, Role } from "@/lib/types";
+import type { AlertSettings, AuditEntry, BillingStatus, Member, Page, Role } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 function Members() {
   const me = useCurrentUser();
@@ -251,6 +252,78 @@ function Notifications() {
   );
 }
 
+function Billing() {
+  const me = useCurrentUser();
+  const { data } = useApi<BillingStatus>("/billing");
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const isOwner = me.role === "owner" && !me.org.is_demo;
+
+  async function go(path: "/billing/checkout" | "/billing/portal") {
+    setBusy(true);
+    setError(null);
+    try {
+      const { url } = await api<{ url: string }>(path, { method: "POST" });
+      // Only ever redirect to Stripe-hosted pages returned by our API.
+      const host = new URL(url).hostname;
+      if (host !== "checkout.stripe.com" && host !== "billing.stripe.com")
+        throw new Error("Unexpected redirect");
+      window.location.assign(url);
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Plan & billing</CardTitle>
+        <CardDescription>
+          {data.plan === "pro" ? "Pro" : "Free"} plan · {data.sensors_used} of {data.sensor_limit} sensors
+          used. Payments run in Stripe test mode.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {data.plans.map((p) => (
+            <div
+              key={p.id}
+              className={cn("rounded-md border p-3 text-sm", p.id === data.plan && "border-primary")}
+            >
+              <div className="flex items-center justify-between font-medium">
+                {p.name}
+                <span>{p.price_usd_month ? "$" + String(p.price_usd_month) + "/mo" : "Free"}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Up to {p.max_sensors} sensors · {p.retention_days}-day retention
+              </p>
+            </div>
+          ))}
+        </div>
+        {isOwner && data.stripe_enabled ? (
+          <div className="flex gap-2">
+            {data.plan !== "pro" ? (
+              <Button disabled={busy} onClick={() => void go("/billing/checkout")}>
+                Upgrade to Pro
+              </Button>
+            ) : null}
+            {data.has_customer ? (
+              <Button variant="outline" disabled={busy} onClick={() => void go("/billing/portal")}>
+                Manage billing
+              </Button>
+            ) : null}
+          </div>
+        ) : !data.stripe_enabled ? (
+          <p className="text-xs text-muted-foreground">Billing isn&apos;t configured on this deployment.</p>
+        ) : null}
+        <ErrorNote error={error} />
+      </CardContent>
+    </Card>
+  );
+}
+
 function AuditLog() {
   const me = useCurrentUser();
   const { data } = useApi<Page<AuditEntry>>(
@@ -306,6 +379,7 @@ export default function SettingsPage() {
       <div className="space-y-4">
         <Members />
         <Notifications />
+        <Billing />
         <AuditLog />
       </div>
     </>
