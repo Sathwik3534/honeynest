@@ -152,3 +152,12 @@ the hook is a private method. Modbus/TCP is a small asyncio server with a simula
 bank (writes take effect, inputs drift like process values), strict MBAP length checks, idle
 timeouts and per-connection request caps. ICS rules: S7 STOP (critical), program transfer
 (critical), S7/Modbus writes (high), reconnaissance threshold (medium).
+
+## D-026 Sensor egress: host firewall on a fixed subnet (not Docker internal networks)
+We prototyped an egress relay with the honeypot on an `internal: true` network. Egress was
+blocked, but Docker cannot publish ports from a container attached only to an internal network
+(verified: the published port was unreachable), and a honeypot must accept inbound traffic. The
+generated compose snippet therefore puts the sensor on a dedicated bridge (`hn-sensor0`,
+172.31.250.0/24) and docs/DEPLOY.md gives `DOCKER-USER` iptables rules that drop all egress from
+that subnet except to the API. Independently, the sensors never initiate connections other than
+to the API, and refuse a plain-HTTP API URL for public hosts (`HN_ALLOW_INSECURE_API` to override).

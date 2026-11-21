@@ -102,24 +102,38 @@ def deploy_commands(sensor: Sensor, api_key: str) -> tuple[str, str]:
     docker = " ".join(shlex.quote(a) for a in args)
 
     port_lines = "\n".join(f'      - "{h}:{c}"' for h, c in ports)
-    compose = f"""services:
-  {container}:
-    image: {s.sensor_image}
-    command: ["{sensor.type.value}"]
-    restart: unless-stopped
-    user: "10001:10001"
+    hardening = """    user: "10001:10001"
     read_only: true
     tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 128
     mem_limit: 256m
-    cpus: 0.5
+    cpus: 0.5"""
+    # A dedicated bridge with a fixed subnet so the host firewall can pin its egress to the API
+    # (docs/DEPLOY.md, "Lock down sensor egress"). Docker "internal" networks would block egress
+    # by themselves but also make published ports unreachable, which a honeypot can't afford.
+    compose = f"""services:
+  {container}:
+    image: {s.sensor_image}
+    command: ["{sensor.type.value}"]
+    restart: unless-stopped
+{hardening}
     ports:
 {port_lines}
     environment:
       HN_API_URL: "{s.public_api_url}"
       HN_SENSOR_KEY: "{api_key}"
+    networks: [honeypot]
+
+networks:
+  honeypot:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: hn-sensor0
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
 """
     return docker, compose
 

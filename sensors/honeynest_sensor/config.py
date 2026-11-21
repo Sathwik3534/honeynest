@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
 KEY_RE = re.compile(r"^hnk_([a-f0-9]{24})_([a-f0-9]{64})$")
 
@@ -19,6 +21,27 @@ def parse_sensor_key(key: str) -> tuple[str, bytes]:
     if not m:
         raise ConfigError("HN_SENSOR_KEY is malformed (expected hnk_<24 hex>_<64 hex>)")
     return m.group(1), m.group(2).encode()
+
+
+def check_api_url(url: str) -> None:
+    """Sensor -> API traffic carries attack data and signed requests: require TLS unless the API
+    is clearly local (loopback, private address, or a single-label Docker service name like
+    ``api``). Override with HN_ALLOW_INSECURE_API=true for lab setups."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ConfigError("HN_API_URL must be an http(s) URL")
+    if parsed.scheme == "https" or _bool("HN_ALLOW_INSECURE_API"):
+        return
+    host = parsed.hostname
+    if "." not in host or host.endswith(".internal") or host == "localhost":
+        return
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback:
+            return
+    except ValueError:
+        pass
+    raise ConfigError(f"refusing plain-HTTP API URL for public host {host!r}; use https://")
 
 
 def _int(name: str, default: int) -> int:
@@ -52,8 +75,7 @@ class SensorConfig:
     @classmethod
     def from_env(cls) -> SensorConfig:
         api_url = os.environ.get("HN_API_URL", "").rstrip("/")
-        if not api_url.startswith(("http://", "https://")):
-            raise ConfigError("HN_API_URL must be an http(s) URL")
+        check_api_url(api_url)
         key_id, secret = parse_sensor_key(os.environ.get("HN_SENSOR_KEY", ""))
         return cls(
             api_url=api_url,

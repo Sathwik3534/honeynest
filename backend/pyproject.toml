@@ -34,6 +34,8 @@ dev = [
   "bandit>=1.8",
   "pip-audit>=2.7",
   "celery-types>=0.22",
+  "pyyaml>=6.0.4",
+  "types-pyyaml>=6.0.12.20261113",
 ]
 
 [tool.uv]
