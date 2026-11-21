@@ -86,6 +86,14 @@ async def get_auth(request: Request, session: SessionDep) -> AuthContext:
     user, org, role = row
     ctx = AuthContext(user=user, org=org, role=Role(role))
     request.state.auth = ctx
+    # Per-user API budget: bounds scraping and expensive queries even for valid sessions.
+    from app.config import get_settings
+    from app.redis import rate_limit
+
+    if not await rate_limit(get_redis(), f"api:user:{user.id}", get_settings().api_rate_per_minute):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Rate limit exceeded", headers={"Retry-After": "60"}
+        )
     return ctx
 
 

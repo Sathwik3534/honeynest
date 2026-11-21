@@ -23,7 +23,7 @@ from app.deps import (
     client_ip,
 )
 from app.mailer import send_email
-from app.models import Membership, Org, RefreshToken, Role, User, utcnow
+from app.models import AuditLog, Membership, Org, RefreshToken, Role, User, utcnow
 from app.redis import rate_limit
 from app.schemas import (
     LoginIn,
@@ -230,6 +230,16 @@ async def login(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No organization membership")
     org, role = row
     await _issue_session(session, response, request, user, org.id)
+    session.add(
+        AuditLog(
+            org_id=org.id,
+            actor_user_id=user.id,
+            actor_email=user.email,
+            action="auth.login",
+            ip=client_ip(request),
+            details={"user_agent": (request.headers.get("user-agent") or "")[:200]},
+        )
+    )
     await session.commit()
     return await _me(session, user, org, Role(role))
 
