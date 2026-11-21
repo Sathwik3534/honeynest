@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     ingest_rate_per_minute: int = 6000
     ingest_max_clock_skew_seconds: int = 300
     auth_rate_per_minute: int = 20
+    api_rate_per_minute: int = 1200
+    export_rate_per_minute: int = 6
     sensor_offline_after_seconds: int = 120
 
     # --- enrichment --------------------------------------------------------

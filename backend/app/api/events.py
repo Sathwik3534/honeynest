@@ -16,8 +16,10 @@ from sqlalchemy import ColumnElement, Numeric, Select, and_, cast, func, literal
 from sqlalchemy import Integer as SAInteger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.deps import AuthContext, AuthDep, SessionDep
+from app.config import get_settings
+from app.deps import AuthContext, AuthDep, RedisDep, SessionDep
 from app.models import Event, utcnow
+from app.redis import rate_limit
 from app.schemas import Page
 
 router = APIRouter(tags=["events"])
@@ -175,7 +177,11 @@ def csv_safe(value: Any) -> str:
 
 
 @router.get("/events/export.csv")
-async def export_csv(ctx: AuthDep, session: SessionDep, f: FiltersDep) -> StreamingResponse:
+async def export_csv(
+    ctx: AuthDep, session: SessionDep, f: FiltersDep, redis: RedisDep
+) -> StreamingResponse:
+    if not await rate_limit(redis, f"export:{ctx.user_id}", get_settings().export_rate_per_minute):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Export rate limit exceeded")
     q = (
         select(Event)
         .where(and_(*_conditions(ctx, f)))

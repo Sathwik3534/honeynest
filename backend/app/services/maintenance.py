@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 
 from app.config import get_settings
 from app.db import get_sessionmaker
-from app.models import Event, Org, Sensor, utcnow
+from app.models import AuditLog, Event, Invite, Org, RefreshToken, Sensor, utcnow
 from app.pipeline import publish
 from app.plans import PLANS
 from app.redis import get_redis
@@ -72,6 +72,12 @@ async def enforce_retention() -> int:
                 )
             )
             deleted += res.rowcount or 0  # type: ignore[attr-defined]
+        now = utcnow()
+        await session.execute(delete(RefreshToken).where(RefreshToken.expires_at < now))
+        await session.execute(delete(Invite).where(Invite.expires_at < now - timedelta(days=30)))
+        await session.execute(
+            delete(AuditLog).where(AuditLog.created_at < now - timedelta(days=400))
+        )
         await session.commit()
     log.info("retention removed %d events", deleted)
     return deleted
