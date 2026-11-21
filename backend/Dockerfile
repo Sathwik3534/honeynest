@@ -21,7 +21,7 @@ COPY --chown=app:app . .
 USER 10001:10001
 # Only trust X-Forwarded-For from the reverse proxy. Set FORWARDED_ALLOW_IPS to the proxy's
 # address/CIDR; trusting "*" would let any client spoof its IP (rate limits, audit log).
-ENV FORWARDED_ALLOW_IPS=127.0.0.1
+ENV FORWARDED_ALLOW_IPS=127.0.0.1 WEB_CONCURRENCY=2
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --retries=5 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=2).status==200 else 1)"

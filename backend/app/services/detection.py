@@ -311,20 +311,28 @@ async def detect(session: AsyncSession, redis: Redis, events: list[Event]) -> li
 
         for rule in (r for r in rules if r.kind == "threshold"):
             relevant = [e for e in org_events if matches_types(rule, e)]
+            if not relevant:
+                continue
             window = timedelta(minutes=int(rule.params.get("window_minutes", 5)))
-            for ip in {e.src_ip for e in relevant}:
-                n = (
+            # One grouped query per rule (not one COUNT per IP): batches from a scan can carry
+            # hundreds of distinct source IPs.
+            counts = dict(
+                (
                     await session.execute(
-                        select(func.count())
-                        .select_from(Event)
+                        select(Event.src_ip, func.count())
                         .where(
                             Event.org_id == org_id,
-                            Event.src_ip == ip,
+                            Event.src_ip.in_({e.src_ip for e in relevant}),
                             Event.event_type.in_(rule.params.get("event_types", [])),
                             Event.ts >= utcnow() - window,
                         )
+                        .group_by(Event.src_ip)
                     )
-                ).scalar_one()
+                )
+                .tuples()
+                .all()
+            )
+            for ip, n in counts.items():
                 if n >= int(rule.params.get("count", 10)):
                     ip_events = [e for e in relevant if e.src_ip == ip]
                     for e in ip_events:
