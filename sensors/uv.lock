@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -742,7 +742,7 @@ dev = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.11" },
     { name = "asyncssh", specifier = ">=2.18" },
-    { name = "python-snap7", specifier = ">=3.6,<3.7" },
+    { name = "python-snap7", specifier = ">=3.6,<3.9" },
 ]
 
 [package.metadata.requires-dev]
@@ -1469,11 +1469,11 @@ wheels = [
 
 [[package]]
 name = "python-snap7"
-version = "3.6.0"
+version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6e/f4/e8bd405c17fd34f39bea962cf5203e9ac84824257ab10f0a34ca76946356/python_snap7-3.6.0.tar.gz", hash = "sha256:6fafb711acb8e8fd85c4aaf7b767f83c9b004181225e4f43eba50ae7dc923633", size = 321213, upload-time = "2026-11-19T08:41:44.763Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/c6/53869fcd9b6c9d4bdca770491d5b55c0e399c7f8d404289b8a9563451aa5/python_snap7-3.8.0.tar.gz", hash = "sha256:fb1e562a2c85929d7ae997793af122a09e78c838bfad3f2f1f97302ce1fe860d", size = 352557, upload-time = "2026-12-09T06:29:30.05Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/35/8a/21c00387cab87a15dbb3d7069a8fdce92eb1f86491b2e8abfa943ce173c3/python_snap7-3.6.0-py3-none-any.whl", hash = "sha256:afc452997b491f2ebda65f30a2f5dea023b674374966d2eb3a32589d35b594ee", size = 165520, upload-time = "2026-11-19T08:41:43.218Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/8a/29d82008b454140f308710ddb035e4dbdfad982b21efafe11750a3b91bf5/python_snap7-3.8.0-py3-none-any.whl", hash = "sha256:34ec31fe301ad93518844a911dca66c3cc4b445a84a174325e127327e1d4a571", size = 174729, upload-time = "2026-12-09T06:29:28.846Z" },
 ]
 
 [[package]]
