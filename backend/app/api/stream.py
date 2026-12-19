@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from redis.asyncio import Redis
 
-from app.deps import AuthDep, RedisDep
+from app.deps import AuthDep, RedisDep, SessionDep
 from app.pipeline import feed_channel
 
 router = APIRouter(prefix="/stream", tags=["live"])
@@ -35,7 +35,11 @@ async def _acquire_slot(redis: Redis, key: str, conn_id: str) -> bool:
 
 
 @router.get("/events")
-async def stream_events(request: Request, ctx: AuthDep, redis: RedisDep) -> StreamingResponse:
+async def stream_events(
+    request: Request, ctx: AuthDep, session: SessionDep, redis: RedisDep
+) -> StreamingResponse:
+    # FastAPI keeps the login check's session open until the response ends, up to 10 min here.
+    await session.close()
     slot_key = f"hn:sse:{ctx.user_id}"
     conn_id = secrets.token_hex(8)
     if not await _acquire_slot(redis, slot_key, conn_id):
