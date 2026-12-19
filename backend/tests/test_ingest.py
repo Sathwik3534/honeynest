@@ -7,7 +7,7 @@ import secrets
 import time
 from datetime import UTC, datetime, timedelta
 
-import orjson
+from pydantic_core import from_json, to_json
 
 from app import pipeline
 from app.db import get_sessionmaker
@@ -34,7 +34,7 @@ class SensorClient:
         }
 
     async def send(self, events, *, path="/api/v1/ingest/events", **kw):
-        body = orjson.dumps({"sensor_version": "test-1", "events": events})
+        body = to_json({"sensor_version": "test-1", "events": events})
         return await self.http.post(path, content=body, headers=self.headers(body, **kw))
 
 
@@ -78,7 +78,7 @@ async def test_ingest_happy_path(client, alice, captured):
 async def test_heartbeat_marks_online(client, alice):
     s = await make_sensor(alice)
     sc = SensorClient(client, s["api_key"])
-    body = orjson.dumps({"sensor_version": "1.0"})
+    body = to_json({"sensor_version": "1.0"})
     r = await client.post("/api/v1/ingest/heartbeat", content=body, headers=sc.headers(body))
     assert r.status_code == 202
     sensor = (await alice.client.get(f"/api/v1/sensors/{s['sensor']['id']}")).json()
@@ -88,7 +88,7 @@ async def test_heartbeat_marks_online(client, alice):
 async def test_bad_signature_and_unknown_key(client, alice, captured):
     s = await make_sensor(alice)
     sc = SensorClient(client, s["api_key"])
-    body = orjson.dumps({"events": [ev()]})
+    body = to_json({"events": [ev()]})
     h = sc.headers(body)
     h["x-hn-signature"] = "0" * 64
     assert (await client.post("/api/v1/ingest/events", content=body, headers=h)).status_code == 401
@@ -126,7 +126,7 @@ async def test_deleted_sensor_rejected(client, alice):
 async def test_replay_and_clock_skew(client, alice, captured):
     s = await make_sensor(alice)
     sc = SensorClient(client, s["api_key"])
-    body = orjson.dumps({"events": [ev()]})
+    body = to_json({"events": [ev()]})
     h = sc.headers(body, nonce="fixed-nonce-123456")
     assert (await client.post("/api/v1/ingest/events", content=body, headers=h)).status_code == 202
     assert (await client.post("/api/v1/ingest/events", content=body, headers=h)).status_code == 409
@@ -166,6 +166,21 @@ async def test_attacker_strings_are_normalised(client, alice, captured):
     assert e["username"].startswith("a\\x00b") and len(e["username"]) == 128
     assert len(e["command"]) == 4096
     assert "\x00" not in e["data"]["k"]
+
+
+async def test_hostile_json_numbers_and_nesting(client, alice, captured):
+    sc = SensorClient(client, (await make_sensor(alice))["api_key"])
+    body = (
+        b'{"events": [{"event_type": "ssh.command", "src_ip": "203.0.113.7",'
+        b' "data": {"nan": NaN, "inf": 1e999}}]}'
+    )
+    r = await client.post("/api/v1/ingest/events", content=body, headers=sc.headers(body))
+    assert r.status_code == 202, r.text
+    e = (await alice.client.get("/api/v1/events")).json()["items"][0]
+    assert e["data"] == {"nan": "nan", "inf": "inf"}
+    deep = b"[" * 200_000
+    r = await client.post("/api/v1/ingest/events", content=deep, headers=sc.headers(deep))
+    assert r.status_code == 400
 
 
 async def test_sensor_clock_is_clamped(client, alice):
@@ -215,7 +230,7 @@ async def test_pipeline_publishes_to_own_org_channel_only(client, alice, bob, re
 
     msg = await next_msg(ps_a)
     assert msg is not None
-    payload = orjson.loads(msg["data"])
+    payload = from_json(msg["data"])
     assert payload["kind"] == "event" and payload["command"] == "id"
     assert payload["sensor_name"] == "edge"
     assert await next_msg(ps_b) is None

@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
-import orjson
+from pydantic_core import to_json
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,7 +64,7 @@ def event_to_feed(event: Event, sensor_name: str | None = None) -> dict[str, Any
 
 
 async def publish(redis: Redis, org_id: uuid.UUID, payload: dict[str, Any]) -> None:
-    await redis.publish(feed_channel(org_id), orjson.dumps(payload))
+    await redis.publish(feed_channel(org_id), to_json(payload))
 
 
 async def process_events(session: AsyncSession, redis: Redis, event_ids: Sequence[int]) -> int:

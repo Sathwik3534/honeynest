@@ -19,9 +19,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
+from pydantic_core import from_json
 from sqlalchemy import insert, select, update
 
 from app.config import get_settings
@@ -107,12 +107,12 @@ async def ingest_events(
 ) -> IngestResult:
     s = get_settings()
     try:
-        batch = IngestBatch.model_validate(orjson.loads(sensor.raw_body or b"{}"))
-    except orjson.JSONDecodeError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Body must be JSON") from None
+        batch = IngestBatch.model_validate(from_json(sensor.raw_body or b"{}"))
     except ValidationError as exc:
         errors = [{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()[:10]]
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, errors) from None
+    except ValueError:  # after ValidationError, which is a subclass
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Body must be JSON") from None
 
     n = len(batch.events)
     if n and not await rate_limit_cost(redis, f"ingest:{sensor.id}", n, s.ingest_rate_per_minute):
@@ -166,8 +166,8 @@ async def ingest_events(
 @router.post("/heartbeat", response_model=IngestResult, status_code=status.HTTP_202_ACCEPTED)
 async def heartbeat(sensor: SensorDep, request: Request, session: SessionDep) -> IngestResult:
     version = None
-    with contextlib.suppress(orjson.JSONDecodeError, AttributeError):
-        version = str(orjson.loads(sensor.raw_body or b"{}").get("sensor_version", ""))[:32] or None
+    with contextlib.suppress(ValueError, AttributeError):
+        version = str(from_json(sensor.raw_body or b"{}").get("sensor_version", ""))[:32] or None
     await session.execute(
         update(Sensor)
         .where(Sensor.id == sensor.id)

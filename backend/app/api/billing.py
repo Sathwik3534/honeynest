@@ -18,9 +18,9 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
-import orjson
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
+from pydantic_core import from_json
 from sqlalchemy import func, select
 
 from app.config import get_settings
@@ -65,7 +65,7 @@ async def _stripe(path: str, data: dict[str, str]) -> dict[str, Any]:
     if r.status_code >= 400:
         log.warning("stripe %s failed: %s", path, r.status_code)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Payment provider error")
-    body: dict[str, Any] = orjson.loads(r.content)
+    body: dict[str, Any] = from_json(r.content)
     return body
 
 
@@ -201,10 +201,10 @@ async def stripe_webhook(request: Request, session: SessionDep) -> dict[str, boo
     ):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid signature")
     try:
-        event = orjson.loads(payload)
+        event = from_json(payload)
         etype: str = event["type"]
         obj: dict[str, Any] = event["data"]["object"]
-    except (orjson.JSONDecodeError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Malformed event") from None
 
     org = await _org_for(session, obj)

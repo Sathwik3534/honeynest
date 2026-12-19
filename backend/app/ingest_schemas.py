@@ -9,10 +9,10 @@ hostile 1 MB username can't make the sensor drop the whole batch.
 from __future__ import annotations
 
 import ipaddress
+import math
 from datetime import datetime
 from typing import Annotated, Any
 
-import orjson
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -21,6 +21,7 @@ from pydantic import (
     Field,
     StringConstraints,
 )
+from pydantic_core import to_json
 
 EVENT_TYPES = frozenset(
     {
@@ -84,6 +85,8 @@ def _clean_json(value: Any, depth: int = 0) -> Any:
         }
     if isinstance(value, list):
         return [_clean_json(v, depth + 1) for v in value[:100]]
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)  # JSONB rejects NaN/Infinity
     if isinstance(value, bool | int | float) or value is None:
         return value
     return clean_text(str(value))[:2048]
@@ -91,7 +94,7 @@ def _clean_json(value: Any, depth: int = 0) -> Any:
 
 def _validate_data(value: dict[str, Any]) -> dict[str, Any]:
     cleaned = _clean_json(value)
-    if len(orjson.dumps(cleaned)) > MAX_DATA_BYTES:
+    if len(to_json(cleaned)) > MAX_DATA_BYTES:
         return {"_truncated": True}
     return cleaned  # type: ignore[no-any-return]
 

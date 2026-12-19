@@ -13,7 +13,7 @@ from functools import lru_cache
 from typing import Any
 
 import httpx
-import orjson
+from pydantic_core import from_json
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -117,7 +117,7 @@ async def abuse_score(redis: Redis, ip: str, client: httpx.AsyncClient | None = 
         )
         if r.status_code != 200:
             return None
-        score = int(orjson.loads(r.content)["data"]["abuseConfidenceScore"])
+        score = int(from_json(r.content)["data"]["abuseConfidenceScore"])
         await redis.set(f"abuse:{ip}", str(score), ex=ABUSE_CACHE_TTL)
         return score
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
