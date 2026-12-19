@@ -23,7 +23,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-leaflet": "^5.0.0",
-    "recharts": "^3.11.0",
+    "recharts": "^3.11.3",
     "swr": "^2.5.1",
     "tailwind-merge": "^3.7.1",
     "topojson-client": "^3.1.0",
